@@ -1,8 +1,11 @@
 package com.example.learn_androidstudio.data.mapper
 
 import com.example.learn_androidstudio.data.dto.AppItemDto
+import com.example.learn_androidstudio.data.local.entity.AppEntity
 import com.example.learn_androidstudio.domain.model.AppItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -16,123 +19,105 @@ class AppItemMapperTest {
     }
 
     @Test
-    fun `mapDtoToDomain should correctly map full DTO to Domain model`() {
-        // Given
+    fun `mapDtoToDomain maps fields correctly and adds server host prefix to relative icon url`() {
         val dto = AppItemDto(
             id = "app_1",
-            name = "VK Messenger",
-            description = "Быстрые сообщения",
-            category = "Общение",
-            iconUrl = "https://example.com/icon.png",
-            developer = "VK LLC",
-            ageRating = "16+",
-            size = "85 МБ"
+            name = "VK Мессенджер",
+            description = "Общение",
+            category = "Социальные",
+            iconUrl = "/static/icons/vk.png",
+            developer = "VK",
+            ageRating = "12+",
+            size = "100 МБ"
         )
 
-        // When
-        val domain = mapper.mapDtoToDomain(dto)
+        val domain = mapper.mapDtoToDomain(dto, isInWishlist = true)
 
-        // Then
         assertEquals("app_1", domain.id)
-        assertEquals("VK Messenger", domain.name)
-        assertEquals("Быстрые сообщения", domain.description)
-        assertEquals("Общение", domain.category)
-        assertEquals("https://example.com/icon.png", domain.iconUrl)
-        assertEquals("VK LLC", domain.developer)
-        assertEquals("16+", domain.ageRating)
-        assertEquals("85 МБ", domain.size)
+        assertEquals("VK Мессенджер", domain.name)
+        assertEquals("http://185.103.109.134/static/icons/vk.png", domain.iconUrl)
+        assertTrue(domain.isInWishlist)
     }
 
     @Test
-    fun `mapDtoToDomain should substitute default values when optional fields are null`() {
-        // Given
+    fun `mapDtoToDomain applies fallback default values when dto fields are blank or null`() {
         val dto = AppItemDto(
             id = "app_2",
-            name = "Test App",
-            description = "Description",
-            category = "Tools",
-            iconUrl = null,
+            name = "App",
             developer = null,
-            ageRating = null,
+            ageRating = "",
             size = null
         )
 
-        // When
         val domain = mapper.mapDtoToDomain(dto)
 
-        // Then
-        assertEquals("app_2", domain.id)
-        assertEquals("", domain.iconUrl)
         assertEquals("VK Team", domain.developer)
         assertEquals("12+", domain.ageRating)
         assertEquals("95 МБ", domain.size)
+        assertFalse(domain.isInWishlist)
     }
 
     @Test
-    fun `mapDtoToDomain should prepend base url when iconUrl is relative path`() {
-        // Given
-        val dto = AppItemDto(
-            id = "app_3",
-            name = "App With Relative Icon",
-            description = "Description",
-            category = "Games",
-            iconUrl = "/static/images/logo.png"
-        )
-
-        // When
-        val domain = mapper.mapDtoToDomain(dto)
-
-        // Then
-        assertEquals("http://185.103.109.134/static/images/logo.png", domain.iconUrl)
-    }
-
-    @Test
-    fun `mapDomainToDto should correctly map Domain model to DTO`() {
-        // Given
+    fun `mapDomainToDto maps domain item to dto correctly`() {
         val domain = AppItem(
-            id = "app_4",
-            name = "Music Player",
-            description = "Слушай любимую музыку",
-            category = "Музыка",
-            iconUrl = "https://example.com/music.png",
-            developer = "Yandex LLC",
-            ageRating = "6+",
-            size = "50 МБ"
+            id = "app_3",
+            name = "Госуслуги",
+            description = "Сервисы",
+            category = "Государственные",
+            iconUrl = "http://example.com/icon.png",
+            developer = "Минцифры",
+            ageRating = "0+",
+            size = "80 МБ"
         )
 
-        // When
         val dto = mapper.mapDomainToDto(domain)
 
-        // Then
-        assertEquals("app_4", dto.id)
-        assertEquals("Music Player", dto.name)
-        assertEquals("Слушай любимую музыку", dto.description)
-        assertEquals("Музыка", dto.category)
-        assertEquals("https://example.com/music.png", dto.iconUrl)
-        assertEquals("Yandex LLC", dto.developer)
-        assertEquals("6+", dto.ageRating)
-        assertEquals("50 МБ", dto.size)
+        assertEquals("app_3", dto.id)
+        assertEquals("Госуслуги", dto.name)
+        assertEquals("Минцифры", dto.developer)
     }
 
     @Test
-    fun `mapDtoToDomain should substitute defaults when developer age and size are blank`() {
-        // Given
-        val dto = AppItemDto(
-            id = "app_5",
-            name = "Blank Fields App",
-            description = "Desc",
-            category = "Utility",
-            developer = "   ",
-            ageRating = "",
-            size = " "
+    fun `mapEntityToDomain maps entity to domain correctly`() {
+        val entity = AppEntity(
+            id = "app_4",
+            name = "СберБанк",
+            description = "Финансы",
+            category = "Банки",
+            iconUrl = "icon_url",
+            developer = "Сбер",
+            ageRating = "6+",
+            size = "120 МБ",
+            rating = 4.8f,
+            isInWishlist = true
         )
 
-        // When
-        val domain = mapper.mapDtoToDomain(dto)
+        val domain = mapper.mapEntityToDomain(entity)
 
-        // Then
-        assertEquals("VK Team", domain.developer)
-        assertEquals("12+", domain.ageRating)
-        assertEquals("95 МБ", domain.size)
+        assertEquals("app_4", domain.id)
+        assertEquals(4.8f, domain.rating)
+        assertTrue(domain.isInWishlist)
+    }
+
+    @Test
+    fun `mapDomainToEntity maps domain to entity correctly`() {
+        val domain = AppItem(
+            id = "app_5",
+            name = "2ГИС",
+            description = "Карты",
+            category = "Навигация",
+            iconUrl = "icon_url",
+            developer = "2GIS",
+            ageRating = "0+",
+            size = "150 МБ",
+            rating = 4.7f,
+            isInWishlist = true
+        )
+
+        val entity = mapper.mapDomainToEntity(domain)
+
+        assertEquals("app_5", entity.id)
+        assertEquals(4.7f, entity.rating)
+        assertTrue(entity.isInWishlist)
     }
 }

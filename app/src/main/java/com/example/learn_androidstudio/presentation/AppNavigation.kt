@@ -27,6 +27,18 @@ fun AppNavigation(
                 uiState = uiState,
                 onItemClick = { app ->
                     navController.navigate("app_detail/${app.id}")
+                },
+                onWishlistClick = {
+                    navController.navigate("wishlist")
+                }
+            )
+        }
+
+        composable("wishlist") {
+            WishlistScreen(
+                onBackClick = { navController.popBackStack() },
+                onItemClick = { app ->
+                    navController.navigate("app_detail/${app.id}")
                 }
             )
         }

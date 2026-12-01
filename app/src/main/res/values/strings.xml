@@ -10,6 +10,10 @@
     <!-- Кнопки и действия -->
     <string name="action_back">Назад</string>
     <string name="action_share">Поделиться</string>
+    <string name="action_wishlist">Избранное</string>
+    <string name="action_wishlist_add">Добавить в избранное</string>
+    <string name="action_wishlist_remove">Удалить из избранного</string>
+    <string name="wishlist_empty">В избранном пока ничего нет</string>
     <string name="btn_install">Установить</string>
     <string name="btn_cancel">Отменить</string>
     <string name="btn_cancel_progress">Отменить (%1$d%%)</string>

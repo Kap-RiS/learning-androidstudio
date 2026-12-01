@@ -12,5 +12,6 @@ data class AppItem(
     val developer: String,
     val ageRating: String,
     val size: String,
-    val rating: Float? = null
+    val rating: Float? = null,
+    val isInWishlist: Boolean = false
 )

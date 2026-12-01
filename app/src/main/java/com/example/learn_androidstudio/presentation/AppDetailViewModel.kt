@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.learn_androidstudio.domain.model.AppItem
 import com.example.learn_androidstudio.domain.repository.AppRepository
+import com.example.learn_androidstudio.domain.usecase.ObserveAppDetailsUseCase
+import com.example.learn_androidstudio.domain.usecase.ToggleWishlistUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -12,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,6 +39,8 @@ sealed interface AppDetailUiState {
 @HiltViewModel
 class AppDetailViewModel @Inject constructor(
     private val repository: AppRepository,
+    private val observeAppDetailsUseCase: ObserveAppDetailsUseCase,
+    private val toggleWishlistUseCase: ToggleWishlistUseCase,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -48,42 +53,76 @@ class AppDetailViewModel @Inject constructor(
     private val similarInstallJobs = mutableMapOf<String, Job>()
 
     init {
-        loadAppDetail()
+        loadInitialData()
+        observeAppDetails()
     }
 
-    fun loadAppDetail() {
+    private fun loadInitialData() {
         viewModelScope.launch {
-            _uiState.update { AppDetailUiState.Loading }
             try {
-                val app = repository.getAppDetail(appId)
+                // Первичный запрос данных, который сохраняет запись в БД
+                repository.getAppDetail(appId)
                 val allApps = repository.getCatalog()
 
-                // Считываем сохраненные состояния установки
                 val isInstalled = repository.isAppInstalled(appId)
                 val similarStates = allApps.associate {
                     it.id to if (repository.isAppInstalled(it.id)) InstallState.Installed else InstallState.NotInstalled
                 }
 
-                _uiState.update {
-                    AppDetailUiState.Content(
-                        app = app,
-                        allApps = allApps,
-                        installState = if (isInstalled) InstallState.Installed else InstallState.NotInstalled,
-                        similarInstallStates = similarStates
-                    )
+                _uiState.update { current ->
+                    if (current is AppDetailUiState.Content) {
+                        current.copy(
+                            allApps = allApps,
+                            similarInstallStates = similarStates,
+                            installState = if (isInstalled) InstallState.Installed else current.installState
+                        )
+                    } else current
                 }
             } catch (e: Exception) {
-                _uiState.update {
-                    AppDetailUiState.Error(
-                        if (!e.message.isNullOrBlank()) UiText.DynamicString(e.message!!)
-                        else UiText.DynamicString("Ошибка загрузки")
-                    )
+                // Если нет даже локальных данных — показываем ошибку
+                if (_uiState.value !is AppDetailUiState.Content) {
+                    _uiState.update {
+                        AppDetailUiState.Error(
+                            if (!e.message.isNullOrBlank()) UiText.DynamicString(e.message!!)
+                            else UiText.DynamicString("Ошибка загрузки")
+                        )
+                    }
                 }
             }
         }
     }
 
-    // Установка главного приложения
+    private fun observeAppDetails() {
+        viewModelScope.launch {
+            observeAppDetailsUseCase(appId)
+                .catch { e ->
+                    _uiState.update {
+                        AppDetailUiState.Error(UiText.DynamicString(e.message ?: "Ошибка получения данных"))
+                    }
+                }
+                .collect { appDetails ->
+                    _uiState.update { current ->
+                        when (current) {
+                            is AppDetailUiState.Content -> current.copy(app = appDetails)
+                            else -> {
+                                val isInstalled = repository.isAppInstalled(appId)
+                                AppDetailUiState.Content(
+                                    app = appDetails,
+                                    installState = if (isInstalled) InstallState.Installed else InstallState.NotInstalled
+                                )
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    fun toggleWishlist() {
+        viewModelScope.launch {
+            toggleWishlistUseCase(appId)
+        }
+    }
+
     fun onInstallClick() {
         val current = _uiState.value
         if (current !is AppDetailUiState.Content) return
@@ -127,7 +166,6 @@ class AppDetailViewModel @Inject constructor(
         }
     }
 
-    // Установка приложения из блока «Вам может понравиться»
     fun onSimilarAppDownloadClick(similarAppId: String) {
         val current = _uiState.value
         if (current !is AppDetailUiState.Content) return

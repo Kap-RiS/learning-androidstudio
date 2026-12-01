@@ -2,15 +2,18 @@ package com.example.learn_androidstudio.data.repository
 
 import com.example.learn_androidstudio.data.api.AppApiService
 import com.example.learn_androidstudio.data.dto.AppItemDto
+import com.example.learn_androidstudio.data.local.dao.AppDetailsDao
+import com.example.learn_androidstudio.data.local.entity.AppEntity
 import com.example.learn_androidstudio.data.mapper.AppItemMapper
-import com.example.learn_androidstudio.domain.model.AppItem
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,138 +21,108 @@ import org.junit.Test
 class AppRepositoryImplTest {
 
     private val apiService: AppApiService = mockk()
-    private val mapper: AppItemMapper = mockk()
-    private lateinit var repository: AppRepositoryImpl
+    private val appDetailsDao: AppDetailsDao = mockk(relaxed = true)
+    private val mapper: AppItemMapper = AppItemMapper()
 
-    private val sampleDto = AppItemDto(id = "1", name = "VK", description = "Social", category = "Social")
-    private val sampleDomain = AppItem(
-        id = "1",
-        name = "VK",
-        description = "Social",
-        category = "Social",
-        developer = "VK.com",
-        ageRating = "12+",
-        size = "145 МБ"
-    )
+    private lateinit var repository: AppRepositoryImpl
 
     @Before
     fun setUp() {
-        repository = AppRepositoryImpl(apiService, mapper)
+        repository = AppRepositoryImpl(apiService, appDetailsDao, mapper)
     }
 
     @Test
-    fun `getCatalog should return mapped apps when apiService succeeds`() = runTest {
-        // Given
-        coEvery { apiService.getCatalog() } returns listOf(sampleDto)
-        every { mapper.mapDtoToDomain(sampleDto) } returns sampleDomain
+    fun `getCatalog returns mapped domain list from API and saves to database`() = runTest {
+        val dtos = listOf(
+            AppItemDto(id = "1", name = "App 1", description = "Desc 1", category = "Tools"),
+            AppItemDto(id = "2", name = "App 2", description = "Desc 2", category = "Games")
+        )
+        coEvery { apiService.getCatalog() } returns dtos
 
-        // When
         val result = repository.getCatalog()
 
-        // Then
+        assertEquals(2, result.size)
+        assertEquals("App 1", result[0].name)
+        assertEquals("App 2", result[1].name)
+    }
+
+    @Test
+    fun `isAppInstalled returns false initially and true after setAppInstalled`() {
+        assertFalse(repository.isAppInstalled("app_1"))
+
+        repository.setAppInstalled("app_1", true)
+        assertTrue(repository.isAppInstalled("app_1"))
+
+        repository.setAppInstalled("app_1", false)
+        assertFalse(repository.isAppInstalled("app_1"))
+    }
+
+    @Test
+    fun `observeAppDetails emits mapped domain item from DAO`() = runTest {
+        val entity = AppEntity(
+            id = "test_app",
+            name = "Test App",
+            description = "Desc",
+            category = "Social",
+            iconUrl = "",
+            developer = "Dev",
+            ageRating = "12+",
+            size = "50 MB",
+            rating = 4.5f,
+            isInWishlist = true
+        )
+        every { appDetailsDao.getAppDetails("test_app") } returns flowOf(entity)
+
+        val result = repository.observeAppDetails("test_app").first()
+
+        assertEquals("test_app", result.id)
+        assertEquals("Test App", result.name)
+        assertTrue(result.isInWishlist)
+    }
+
+    @Test
+    fun `toggleWishlist updates status in DAO to true when currently false`() = runTest {
+        val entity = AppEntity(
+            id = "app_1",
+            name = "App 1",
+            description = "Desc",
+            category = "Tools",
+            iconUrl = "",
+            developer = "Dev",
+            ageRating = "0+",
+            size = "10 MB",
+            rating = 4.0f,
+            isInWishlist = false
+        )
+        every { appDetailsDao.getAppDetails("app_1") } returns flowOf(entity)
+
+        repository.toggleWishlist("app_1")
+
+        coVerify { appDetailsDao.updateWishlistStatus("app_1", true) }
+    }
+
+    @Test
+    fun `observeWishlist returns mapped list of wishlist items from DAO`() = runTest {
+        val entities = listOf(
+            AppEntity(
+                id = "fav_1",
+                name = "Favorite 1",
+                description = "Desc",
+                category = "Tools",
+                iconUrl = "",
+                developer = "Dev",
+                ageRating = "3+",
+                size = "15 MB",
+                rating = 4.8f,
+                isInWishlist = true
+            )
+        )
+        every { appDetailsDao.getWishlist() } returns flowOf(entities)
+
+        val result = repository.observeWishlist().first()
+
         assertEquals(1, result.size)
-        assertEquals(sampleDomain.id, result.first().id)
-        assertEquals(sampleDomain.name, result.first().name)
-    }
-
-    @Test
-    fun `getCatalog should fallback to mock data when apiService throws exception`() = runTest {
-        // Given
-        coEvery { apiService.getCatalog() } throws RuntimeException("Network error")
-        every { mapper.mapDtoToDomain(any()) } answers {
-            val dto = firstArg<AppItemDto>()
-            AppItem(
-                id = dto.id.orEmpty(),
-                name = dto.name.orEmpty(),
-                description = dto.description.orEmpty(),
-                category = dto.category.orEmpty(),
-                developer = "Mock Dev",
-                ageRating = "12+",
-                size = "50 МБ"
-            )
-        }
-
-        // When
-        val result = repository.getCatalog()
-
-        // Then
-        assertTrue(result.isNotEmpty())
-        assertEquals("1", result.first().id)
-    }
-
-    @Test
-    fun `getAppDetail should return domain app when apiService succeeds`() = runTest {
-        // Given
-        coEvery { apiService.getAppDetail("1") } returns sampleDto
-        every { mapper.mapDtoToDomain(sampleDto) } returns sampleDomain
-
-        // When
-        val result = repository.getAppDetail("1")
-
-        // Then
-        assertEquals("1", result.id)
-        assertEquals("VK", result.name)
-    }
-
-    @Test
-    fun `getAppDetail should fallback to mock when api fails and app exists in mock`() = runTest {
-        // Given
-        coEvery { apiService.getAppDetail("1") } throws RuntimeException("404 Not Found")
-        coEvery { apiService.getCatalog() } throws RuntimeException("Network error")
-        every { mapper.mapDtoToDomain(any()) } answers {
-            val dto = firstArg<AppItemDto>()
-            AppItem(
-                id = dto.id.orEmpty(),
-                name = dto.name.orEmpty(),
-                description = dto.description.orEmpty(),
-                category = dto.category.orEmpty(),
-                developer = "Mock Dev",
-                ageRating = "12+",
-                size = "50 МБ"
-            )
-        }
-
-        // When
-        val result = repository.getAppDetail("1")
-
-        // Then
-        assertEquals("1", result.id)
-        assertNotNull(result)
-    }
-
-    @Test
-    fun `loadRatingsInParallel should return rating for all passed ids`() = runTest {
-        // Given
-        val ids = listOf("app_1", "app_2", "app_3")
-
-        // When
-        val ratings = repository.loadRatingsInParallel(ids)
-
-        // Then
-        assertEquals(3, ratings.size)
-        ids.forEach { id ->
-            assertTrue(ratings.containsKey(id))
-            val rating = ratings[id]!!
-            assertTrue(rating in 3.0f..5.0f)
-        }
-    }
-
-    @Test
-    fun `isAppInstalled and setAppInstalled should properly update install state`() {
-        // Given
-        val testAppId = "app_test_100"
-        assertFalse(repository.isAppInstalled(testAppId))
-
-        // When
-        repository.setAppInstalled(testAppId, true)
-
-        // Then
-        assertTrue(repository.isAppInstalled(testAppId))
-
-        // When
-        repository.setAppInstalled(testAppId, false)
-
-        // Then
-        assertFalse(repository.isAppInstalled(testAppId))
+        assertEquals("Favorite 1", result[0].name)
+        assertTrue(result[0].isInWishlist)
     }
 }

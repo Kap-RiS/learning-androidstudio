@@ -24,8 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +91,7 @@ fun AppDetailScreen(
                     AppDetailContent(
                         content = state,
                         onBackClick = onBackClick,
+                        onWishlistClick = viewModel::toggleWishlist,
                         onInstallClick = viewModel::onInstallClick,
                         onSimilarDownloadClick = viewModel::onSimilarAppDownloadClick,
                         onShowcaseItemClick = onShowcaseItemClick,
@@ -104,6 +107,7 @@ fun AppDetailScreen(
 fun AppDetailContent(
     content: AppDetailUiState.Content,
     onBackClick: () -> Unit,
+    onWishlistClick: () -> Unit,
     onInstallClick: () -> Unit,
     onSimilarDownloadClick: (String) -> Unit,
     onShowcaseItemClick: (AppItem) -> Unit,
@@ -118,7 +122,7 @@ fun AppDetailContent(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp)
     ) {
-        // 1. Верхняя панель
+        // 1. Верхняя панель с кнопкой Избранное (Wishlist) и Поделиться
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,16 +137,29 @@ fun AppDetailContent(
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-            IconButton(onClick = { }) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = stringResource(R.string.action_share),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+
+            Row {
+                // Иконка Избранного (Wishlist)
+                IconButton(onClick = onWishlistClick) {
+                    Icon(
+                        imageVector = if (app.isInWishlist) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = stringResource(
+                            if (app.isInWishlist) R.string.action_wishlist_remove else R.string.action_wishlist_add
+                        ),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = { }) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringResource(R.string.action_share),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
-        // 2. Шапка приложения с тремя характеристиками (Возраст, Размер, Рейтинг)
+        // 2. Шапка приложения
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.Top
@@ -182,7 +199,6 @@ fun AppDetailContent(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Возраст, Размер и Рейтинг
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -235,7 +251,7 @@ fun AppDetailContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 3. Кнопка «Установить» / «Отменить» / «Открыть»
+        // 3. Кнопка установки
         InstallButton(
             installState = content.installState,
             onClick = onInstallClick,
@@ -246,7 +262,7 @@ fun AppDetailContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // 4. Блок «Вам может понравиться» с работающими кнопками скачивания
+        // 4. Похожие приложения
         if (otherApps.isNotEmpty()) {
             SimilarAppsBlock(
                 apps = otherApps.take(6),
@@ -257,7 +273,7 @@ fun AppDetailContent(
             Spacer(modifier = Modifier.height(24.dp))
         }
 
-        // 5. Блок «Скриншоты»
+        // 5. Скриншоты
         Text(
             text = stringResource(R.string.section_screenshots),
             style = MaterialTheme.typography.titleMedium,
@@ -420,7 +436,6 @@ fun SimilarAppCard(
         modifier = Modifier.width(110.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Клик только по иконке и названию вызывает переход
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -450,7 +465,6 @@ fun SimilarAppCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Кнопка Скачать / Прогресс / Открыть
         when (installState) {
             is InstallState.NotInstalled -> {
                 Button(

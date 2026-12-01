@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.collectLatest
 fun AppListScreen(
     viewModel: AppListViewModel,
     uiState: AppListUiState,
-    onItemClick: (AppItem) -> Unit
+    onItemClick: (AppItem) -> Unit,
+    onWishlistClick: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -34,7 +35,8 @@ fun AppListScreen(
     Scaffold(
         topBar = {
             AppToolbar(
-                onToolbarClick = { viewModel.onToolbarClick() }
+                onToolbarClick = { viewModel.onToolbarClick() },
+                onWishlistClick = onWishlistClick
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -45,7 +47,6 @@ fun AppListScreen(
                 .padding(innerPadding)
         ) {
             if (uiState.isLoading) {
-                // Показываем индикатор загрузки, пока идет сетевой запрос
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center)
                 )
